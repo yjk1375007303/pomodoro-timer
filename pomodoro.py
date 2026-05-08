@@ -28,16 +28,16 @@ DEFAULT_CONFIG = {
 }
 
 COLORS = {
-    "work": "#e74c3c",
-    "short_break": "#2ecc71",
-    "long_break": "#3498db",
-    "bg": "#1e1e2e",
-    "surface": "#2a2a3e",
-    "text": "#cdd6f4",
-    "subtext": "#a6adc8",
-    "button_bg": "#3a3a52",
-    "button_active": "#4a4a62",
-    "ring_bg": "#313148",
+    "work": "#e8815a",
+    "short_break": "#8aa87d",
+    "long_break": "#7b9cc7",
+    "bg": "#fdf6ed",
+    "surface": "#f3e8d8",
+    "text": "#4d3828",
+    "subtext": "#8c7560",
+    "button_bg": "#efe4d4",
+    "button_active": "#e0d0bb",
+    "ring_bg": "#e8d9c5",
     "white": "#ffffff",
 }
 
@@ -46,10 +46,27 @@ RECORDS_PATH = Path(__file__).parent / "pomodoro_records.json"
 SUBJECTS = ["数学", "英语", "专业课"]
 
 SUBJECT_COLORS = {
-    "数学": "#e17055",
-    "英语": "#74b9ff",
-    "专业课": "#a29bfe",
+    "数学": "#e8815a",
+    "英语": "#d4a853",
+    "专业课": "#c47b8a",
 }
+
+
+def _darken(hex_color, factor):
+    r = int(hex_color[1:3], 16)
+    g = int(hex_color[3:5], 16)
+    b = int(hex_color[5:7], 16)
+    return f"#{int(r * factor):02x}{int(g * factor):02x}{int(b * factor):02x}"
+
+
+def _lighten(hex_color, factor):
+    r = int(hex_color[1:3], 16)
+    g = int(hex_color[3:5], 16)
+    b = int(hex_color[5:7], 16)
+    r = min(255, int(r + (255 - r) * factor))
+    g = min(255, int(g + (255 - g) * factor))
+    b = min(255, int(b + (255 - b) * factor))
+    return f"#{r:02x}{g:02x}{b:02x}"
 
 
 def load_config():
@@ -84,6 +101,134 @@ def play_sound():
         print("\a")
 
 
+class RoundedButton(tk.Canvas):
+    def __init__(self, parent, text, color, text_color=COLORS["white"],
+                 font=None, command=None, width=80, height=38, radius=10,
+                 bg=COLORS["bg"]):
+        super().__init__(parent, width=width, height=height,
+                         bg=bg, highlightthickness=0, cursor="hand2")
+        self._text = text
+        self._color = color
+        self._text_color = text_color
+        self._font = font or ("Segoe UI", 10)
+        self._command = command
+        self._radius = radius
+        self._bw = width
+        self._bh = height
+        self._state = tk.NORMAL
+        self._hover = False
+        self._pressed = False
+        self._canvas_bg = bg
+
+        self.bind("<Enter>", self._on_enter)
+        self.bind("<Leave>", self._on_leave)
+        self.bind("<Button-1>", self._on_press)
+        self.bind("<ButtonRelease-1>", self._on_release)
+        self._redraw()
+
+    def _on_enter(self, e):
+        if self._state == tk.NORMAL:
+            self._hover = True
+            self._redraw()
+
+    def _on_leave(self, e):
+        self._hover = False
+        self._pressed = False
+        self._redraw()
+
+    def _on_press(self, e):
+        if self._state == tk.NORMAL:
+            self._pressed = True
+            self._redraw()
+
+    def _on_release(self, e):
+        if self._state == tk.NORMAL and self._pressed:
+            self._pressed = False
+            self._redraw()
+            if self._command:
+                self._command()
+
+    def _redraw(self):
+        self.delete("all")
+        w, h = self._bw, self._bh
+        r = self._radius
+
+        if self._state == tk.DISABLED:
+            base = COLORS["surface"]
+            text = COLORS["subtext"]
+            shadow = _darken(base, 0.92)
+        elif self._pressed:
+            base = _darken(self._color, 0.8)
+            text = self._text_color
+            shadow = _darken(base, 0.85)
+        elif self._hover:
+            base = _lighten(self._color, 0.06)
+            text = self._text_color
+            shadow = _darken(base, 0.78)
+        else:
+            base = self._color
+            text = self._text_color
+            shadow = _darken(base, 0.72)
+
+        # Shadow
+        self._draw_rrect(1, 2, w, h + 1, r, fill=shadow)
+        # Body
+        self._draw_rrect(0, 0, w, h - 1, r, fill=base)
+        # Subtle highlight at top
+        hl_color = _lighten(base, 0.18)
+        self._draw_rrect(1, 1, w - 1, h // 2, r, fill=hl_color)
+        self._draw_rrect(0, 0, w, h - 1, r, fill="", outline=hl_color, width=0)
+        # Text
+        self.create_text(w // 2, (h - 1) // 2, text=self._text,
+                         font=self._font, fill=text, tags="text")
+
+    def _draw_rrect(self, x1, y1, x2, y2, r, **kw):
+        fill = kw.pop("fill", "")
+        outline = kw.pop("outline", "")
+        width = kw.pop("width", 0)
+        tags = kw.pop("tags", "")
+
+        if fill:
+            self.create_oval(x1, y1, x1 + 2 * r, y1 + 2 * r, fill=fill, outline="", tags=tags)
+            self.create_oval(x2 - 2 * r, y1, x2, y1 + 2 * r, fill=fill, outline="", tags=tags)
+            self.create_oval(x1, y2 - 2 * r, x1 + 2 * r, y2, fill=fill, outline="", tags=tags)
+            self.create_oval(x2 - 2 * r, y2 - 2 * r, x2, y2, fill=fill, outline="", tags=tags)
+            self.create_rectangle(x1 + r, y1, x2 - r, y2, fill=fill, outline="", tags=tags)
+            self.create_rectangle(x1, y1 + r, x2, y2 - r, fill=fill, outline="", tags=tags)
+        if outline:
+            self.create_oval(x1, y1, x1 + 2 * r, y1 + 2 * r, outline=outline, width=width, tags=tags)
+            self.create_oval(x2 - 2 * r, y1, x2, y1 + 2 * r, outline=outline, width=width, tags=tags)
+            self.create_oval(x1, y2 - 2 * r, x1 + 2 * r, y2, outline=outline, width=width, tags=tags)
+            self.create_oval(x2 - 2 * r, y2 - 2 * r, x2, y2, outline=outline, width=width, tags=tags)
+            self.create_line(x1 + r, y1, x2 - r, y1, fill=outline, width=width, tags=tags)
+            self.create_line(x1 + r, y2, x2 - r, y2, fill=outline, width=width, tags=tags)
+            self.create_line(x1, y1 + r, x1, y2 - r, fill=outline, width=width, tags=tags)
+            self.create_line(x2, y1 + r, x2, y2 - r, fill=outline, width=width, tags=tags)
+
+    def set_text(self, text):
+        self._text = text
+        self._redraw()
+
+    def set_color(self, color, text_color=None):
+        self._color = color
+        if text_color:
+            self._text_color = text_color
+        self._redraw()
+
+    def set_state(self, state):
+        self._state = state
+        self._redraw()
+
+    def set_command(self, cmd):
+        self._command = cmd
+
+    def pack(self, **kw):
+        super().pack(**kw)
+
+    def grid(self, **kw):
+        super().grid(**kw)
+
+
 class PomodoroTimer:
     def __init__(self):
         self.config = load_config()
@@ -101,15 +246,16 @@ class PomodoroTimer:
         self.running = False
         self.paused = False
         self.mode = "work"
-        self.remaining = self.config["work_duration"]
+        self.elapsed = 0
+        self.remaining = self.config["short_break"]
         self.total_seconds = self.remaining
         self.session_count = 0
         self.after_id = None
         self.current_subject = None
-        self.subject_buttons = {}
 
         self._build_ui()
         self._update_display()
+        self._draw_today_pie()
 
         if self.config["always_on_top"]:
             self.root.attributes("-topmost", True)
@@ -138,24 +284,33 @@ class PomodoroTimer:
         )
         cb.pack(side=tk.RIGHT)
 
-        self.stats_btn = tk.Button(
+        stats_btn = tk.Button(
             top, text="统计", font=("Segoe UI", 9),
             fg=COLORS["subtext"], bg=COLORS["button_bg"],
             activebackground=COLORS["button_active"],
-            activeforeground=COLORS["white"],
+            activeforeground=COLORS["text"],
             relief=tk.FLAT, bd=0, padx=10, pady=2,
             cursor="hand2", command=self._open_stats
         )
-        self.stats_btn.pack(side=tk.RIGHT, padx=(0, 8))
+        stats_btn.pack(side=tk.RIGHT, padx=(0, 8))
 
-        # --- Canvas timer ---
-        self.canvas_size = 300
+        # --- Timer + Pie row ---
+        timer_row = tk.Frame(self.root, bg=COLORS["bg"])
+        timer_row.pack(pady=(20, 5))
+
+        self.canvas_size = 240
         self.canvas = tk.Canvas(
-            self.root, width=self.canvas_size, height=self.canvas_size,
+            timer_row, width=self.canvas_size, height=self.canvas_size,
             bg=COLORS["bg"], highlightthickness=0
         )
-        self.canvas.pack(pady=(30, 10))
+        self.canvas.pack(side=tk.LEFT, padx=(0, 8))
         self.canvas.bind("<Button-1>", lambda e: self._toggle())
+
+        self.pie_canvas = tk.Canvas(
+            timer_row, width=160, height=180,
+            bg=COLORS["bg"], highlightthickness=0
+        )
+        self.pie_canvas.pack(side=tk.LEFT)
 
         # --- Mode tabs ---
         mode_frame = tk.Frame(self.root, bg=COLORS["bg"])
@@ -164,17 +319,14 @@ class PomodoroTimer:
         self.mode_buttons = {}
         modes = [("work", "工作"), ("short_break", "短休息"), ("long_break", "长休息")]
         for key, label in modes:
-            btn = tk.Button(
-                mode_frame, text=label, font=("Segoe UI", 9),
-                fg=COLORS["subtext"], bg=COLORS["button_bg"],
-                activebackground=COLORS["button_active"],
-                activeforeground=COLORS["white"],
-                relief=tk.FLAT, bd=0, padx=14, pady=6,
-                cursor="hand2",
+            btn_w = 72 if key != "long_break" else 80
+            rb = RoundedButton(
+                mode_frame, label, COLORS["button_bg"], COLORS["subtext"],
+                font=("Segoe UI", 9), width=btn_w, height=32, radius=8,
                 command=lambda k=key: self._switch_mode(k)
             )
-            btn.pack(side=tk.LEFT, padx=4)
-            self.mode_buttons[key] = btn
+            rb.pack(side=tk.LEFT, padx=4)
+            self.mode_buttons[key] = rb
 
         self._highlight_mode()
 
@@ -187,18 +339,15 @@ class PomodoroTimer:
             fg=COLORS["subtext"], bg=COLORS["bg"]
         ).pack(side=tk.LEFT, padx=(0, 8))
 
+        self.subject_buttons = {}
         for subj in SUBJECTS:
-            btn = tk.Button(
-                self.subject_frame, text=subj, font=("Segoe UI", 9),
-                fg=COLORS["subtext"], bg=COLORS["button_bg"],
-                activebackground=COLORS["button_active"],
-                activeforeground=COLORS["white"],
-                relief=tk.FLAT, bd=0, padx=12, pady=4,
-                cursor="hand2",
+            rb = RoundedButton(
+                self.subject_frame, subj, COLORS["button_bg"], COLORS["subtext"],
+                font=("Segoe UI", 9), width=72, height=30, radius=8,
                 command=lambda s=subj: self._on_subject_click(s)
             )
-            btn.pack(side=tk.LEFT, padx=3)
-            self.subject_buttons[subj] = btn
+            rb.pack(side=tk.LEFT, padx=3)
+            self.subject_buttons[subj] = rb
         self._highlight_subject()
 
         # --- Session counter ---
@@ -206,28 +355,23 @@ class PomodoroTimer:
             self.root, text="", font=("Segoe UI", 9),
             fg=COLORS["subtext"], bg=COLORS["bg"]
         )
-        self.session_label.pack(pady=(0, 15))
+        self.session_label.pack(pady=(0, 12))
 
         # --- Control buttons ---
         ctrl = tk.Frame(self.root, bg=COLORS["bg"])
         ctrl.pack(pady=(0, 20))
 
-        self.start_btn = tk.Button(
-            ctrl, text="开始", font=("Segoe UI", 11, "bold"),
-            fg=COLORS["white"], bg=COLORS["work"],
-            activebackground="#c0392b", activeforeground=COLORS["white"],
-            relief=tk.FLAT, bd=0, padx=28, pady=10,
-            cursor="hand2", command=self._toggle
+        self.start_btn = RoundedButton(
+            ctrl, "开始", COLORS["work"], COLORS["white"],
+            font=("Segoe UI", 11, "bold"), width=110, height=42, radius=12,
+            command=self._toggle
         )
         self.start_btn.pack(side=tk.LEFT, padx=6)
 
-        self.reset_btn = tk.Button(
-            ctrl, text="重置", font=("Segoe UI", 11),
-            fg=COLORS["text"], bg=COLORS["button_bg"],
-            activebackground=COLORS["button_active"],
-            activeforeground=COLORS["white"],
-            relief=tk.FLAT, bd=0, padx=28, pady=10,
-            cursor="hand2", command=self._reset
+        self.reset_btn = RoundedButton(
+            ctrl, "重置", COLORS["button_bg"], COLORS["text"],
+            font=("Segoe UI", 11), width=110, height=42, radius=12,
+            command=self._reset
         )
         self.reset_btn.pack(side=tk.LEFT, padx=6)
 
@@ -273,10 +417,9 @@ class PomodoroTimer:
     def _draw_ring(self, fraction):
         self.canvas.delete("timer")
         cx = cy = self.canvas_size // 2
-        r = 130
-        w = 10
+        r = 100
+        w = 9
 
-        # Background ring
         self.canvas.create_arc(
             cx - r, cy - r, cx + r, cy + r,
             start=90, extent=-359.9, style=tk.ARC,
@@ -292,7 +435,6 @@ class PomodoroTimer:
                 width=w, outline=color, tags="timer"
             )
 
-        # Dot at end of progress
         if fraction > 0.005:
             angle_rad = math.radians(90 - fraction * 360)
             dot_r = r
@@ -308,55 +450,61 @@ class PomodoroTimer:
         cx = self.canvas_size // 2
         self.canvas.create_text(
             cx, cy := self.canvas_size // 2 - 4, text=text,
-            font=("Segoe UI", 52, "bold"), fill=COLORS["text"], tags="text"
+            font=("Segoe UI", 40, "bold"), fill=COLORS["text"], tags="text"
         )
         if sub_text:
             self.canvas.create_text(
-                cx, cy + 40, text=sub_text,
-                font=("Segoe UI", 11), fill=COLORS["subtext"], tags="text"
+                cx, cy + 34, text=sub_text,
+                font=("Segoe UI", 10), fill=COLORS["subtext"], tags="text"
             )
 
     def _update_display(self):
-        mins, secs = divmod(self.remaining, 60)
-        time_str = f"{mins:02d}:{secs:02d}"
-        fraction = 1 - self.remaining / self.total_seconds if self.total_seconds > 0 else 0
-        self._draw_ring(fraction)
+        if self.mode == "work":
+            mins, secs = divmod(self.elapsed, 60)
+            time_str = f"{mins:02d}:{secs:02d}"
+            fraction = (self.elapsed % 60) / 60
+            self._draw_ring(fraction)
 
-        if self.paused:
-            self._draw_time_text(time_str, "已暂停")
-        elif not self.running:
-            self._draw_time_text(time_str, "点击开始")
+            if not self.running:
+                self._draw_time_text(time_str, "点击开始")
+            else:
+                self._draw_time_text(time_str, "专注中")
         else:
-            mode_names = {"work": "专注中", "short_break": "短休息", "long_break": "长休息"}
-            self._draw_time_text(time_str, mode_names[self.mode])
+            mins, secs = divmod(self.remaining, 60)
+            time_str = f"{mins:02d}:{secs:02d}"
+            fraction = 1 - self.remaining / self.total_seconds if self.total_seconds > 0 else 0
+            self._draw_ring(fraction)
+
+            if self.paused:
+                self._draw_time_text(time_str, "已暂停")
+            elif not self.running:
+                self._draw_time_text(time_str, "点击开始")
+            else:
+                mode_names = {"short_break": "短休息", "long_break": "长休息"}
+                self._draw_time_text(time_str, mode_names[self.mode])
 
     def _tick(self):
-        if self.paused or not self.running:
+        if not self.running:
             return
-        if self.remaining > 0:
-            self.remaining -= 1
+        if self.paused:
+            return
+        if self.mode == "work":
+            self.elapsed += 1
             self._update_display()
             self.after_id = self.root.after(1000, self._tick)
         else:
-            self._finish()
+            if self.remaining > 0:
+                self.remaining -= 1
+                self._update_display()
+                self.after_id = self.root.after(1000, self._tick)
+            else:
+                self._finish()
 
     def _finish(self):
         self.running = False
         self.paused = False
         self._update_display()
-
-        if self.mode == "work":
-            self.session_count += 1
-            self._update_session_label()
-            if self.current_subject is not None:
-                self._record_work_session()
-            if self.session_count % self.config["long_break_interval"] == 0:
-                self._switch_mode("long_break")
-            else:
-                self._switch_mode("short_break")
-        else:
-            self._switch_mode("work")
-
+        self._switch_mode("work")
         threading.Thread(target=play_sound, daemon=True).start()
         self._flash_window()
 
@@ -376,23 +524,50 @@ class PomodoroTimer:
             pass
 
     def _toggle(self):
-        if not self.running:
-            self.running = True
-            self.paused = False
-            self.remaining = self.config[self._duration_key()]
-            self.total_seconds = self.remaining
-            self.start_btn.config(text="暂停", bg="#f39c12", activebackground="#e67e22")
-            self._update_display()
-            self.after_id = self.root.after(200, self._tick)
-        elif not self.paused:
-            self.paused = True
-            self.start_btn.config(text="继续", bg="#2ecc71", activebackground="#27ae60")
-            self._update_display()
+        if self.mode == "work":
+            if not self.running:
+                self.running = True
+                self.elapsed = 0
+                self.start_btn.set_text("结束")
+                self.start_btn.set_color("#c47b8a", COLORS["white"])
+                self._update_display()
+                self.after_id = self.root.after(200, self._tick)
+            else:
+                self.running = False
+                if self.after_id:
+                    self.root.after_cancel(self.after_id)
+                    self.after_id = None
+                self.session_count += 1
+                self._update_session_label()
+                if self.current_subject is not None and self.elapsed > 0:
+                    self._record_elapsed()
+                    self._draw_today_pie()
+                self.elapsed = 0
+                self.start_btn.set_text("开始")
+                self.start_btn.set_color(COLORS["work"], COLORS["white"])
+                self._update_display()
+                threading.Thread(target=play_sound, daemon=True).start()
         else:
-            self.paused = False
-            self.start_btn.config(text="暂停", bg="#f39c12", activebackground="#e67e22")
-            self._update_display()
-            self.after_id = self.root.after(200, self._tick)
+            if not self.running:
+                self.running = True
+                self.paused = False
+                self.remaining = self.config[self._duration_key()]
+                self.total_seconds = self.remaining
+                self.start_btn.set_text("暂停")
+                self.start_btn.set_color("#d4a853", COLORS["white"])
+                self._update_display()
+                self.after_id = self.root.after(200, self._tick)
+            elif not self.paused:
+                self.paused = True
+                self.start_btn.set_text("继续")
+                self.start_btn.set_color("#8aa87d", COLORS["white"])
+                self._update_display()
+            else:
+                self.paused = False
+                self.start_btn.set_text("暂停")
+                self.start_btn.set_color("#d4a853", COLORS["white"])
+                self._update_display()
+                self.after_id = self.root.after(200, self._tick)
 
     def _reset(self):
         self.running = False
@@ -400,18 +575,26 @@ class PomodoroTimer:
         if self.after_id:
             self.root.after_cancel(self.after_id)
             self.after_id = None
-        self.remaining = self.config[self._duration_key()]
-        self.total_seconds = self.remaining
-        self.start_btn.config(text="开始", bg=COLORS["work"], activebackground="#c0392b")
+        if self.mode == "work":
+            self.elapsed = 0
+        else:
+            self.remaining = self.config[self._duration_key()]
+            self.total_seconds = self.remaining
+        self.start_btn.set_text("开始")
+        self.start_btn.set_color(COLORS[self.mode], COLORS["white"])
         self._update_display()
 
     def _switch_mode(self, mode):
         if self.running or self.paused:
             self._reset()
         self.mode = mode
-        self.remaining = self.config[self._duration_key()]
-        self.total_seconds = self.remaining
-        self.start_btn.config(text="开始", bg=COLORS[self.mode], activebackground="#c0392b")
+        if mode == "work":
+            self.elapsed = 0
+        else:
+            self.remaining = self.config[self._duration_key()]
+            self.total_seconds = self.remaining
+        self.start_btn.set_text("开始")
+        self.start_btn.set_color(COLORS[self.mode], COLORS["white"])
         self._highlight_mode()
         self._highlight_subject()
         self._update_display()
@@ -419,9 +602,9 @@ class PomodoroTimer:
     def _highlight_mode(self):
         for key, btn in self.mode_buttons.items():
             if key == self.mode:
-                btn.config(fg=COLORS["white"], bg=COLORS[key])
+                btn.set_color(COLORS[key], COLORS["white"])
             else:
-                btn.config(fg=COLORS["subtext"], bg=COLORS["button_bg"])
+                btn.set_color(COLORS["button_bg"], COLORS["subtext"])
 
     def _duration_key(self):
         return {
@@ -434,10 +617,82 @@ class PomodoroTimer:
         mins = self.spin_vars[key].get()
         self.config[key] = max(1, min(120, mins)) * 60
         save_config(self.config)
-        if not self.running and not self.paused and key == self._duration_key():
+        if not self.running and not self.paused and key == self._duration_key() and self.mode != "work":
             self.remaining = self.config[key]
             self.total_seconds = self.remaining
             self._update_display()
+
+    def _get_today_subject_data(self):
+        from datetime import date
+        today = date.today().isoformat()
+        records = self._load_records()
+        result = {s: 0 for s in SUBJECTS}
+        for r in records:
+            if r["date"] == today and r["subject"] in result:
+                result[r["subject"]] += r["duration"]
+        return result
+
+    def _draw_today_pie(self):
+        data = self._get_today_subject_data()
+        canvas = self.pie_canvas
+        canvas.delete("all")
+
+        total = sum(data.values())
+        if total == 0:
+            canvas.create_text(
+                80, 90, text="今日暂无数据",
+                font=("Segoe UI", 10), fill=COLORS["subtext"]
+            )
+            return
+
+        cx, cy, r = 80, 50, 40
+        start_angle = 90
+
+        for subj in SUBJECTS:
+            val = data[subj]
+            if val == 0:
+                continue
+            extent = -(val / total) * 360
+            color = SUBJECT_COLORS[subj]
+            canvas.create_arc(
+                cx - r, cy - r, cx + r, cy + r,
+                start=start_angle, extent=extent,
+                fill=color, outline=COLORS["bg"], width=2
+            )
+            start_angle += extent
+
+        inner_r = 18
+        canvas.create_oval(
+            cx - inner_r, cy - inner_r, cx + inner_r, cy + inner_r,
+            fill=COLORS["bg"], outline=""
+        )
+        canvas.create_text(
+            cx, cy, text="今日",
+            font=("Segoe UI", 8), fill=COLORS["subtext"]
+        )
+
+        # Vertical legend
+        lx = 20
+        ly = 105
+        for subj in SUBJECTS:
+            val = data[subj]
+            if val == 0:
+                label = f"{subj}  0m"
+            elif val < 60:
+                label = f"{subj}  {val}s"
+            elif val < 3600:
+                label = f"{subj}  {val // 60}m"
+            else:
+                h = val // 3600
+                m = (val % 3600) // 60
+                label = f"{subj}  {h}h{m}m" if m > 0 else f"{subj}  {h}h"
+            color = SUBJECT_COLORS[subj]
+            canvas.create_oval(lx - 4, ly - 3, lx + 4, ly + 3, fill=color, outline="")
+            canvas.create_text(
+                lx + 12, ly + 2, text=label, anchor=tk.W,
+                font=("Segoe UI", 9), fill=COLORS["text"]
+            )
+            ly += 22
 
     def _toggle_top(self):
         self.config["always_on_top"] = self.top_var.get()
@@ -467,12 +722,12 @@ class PomodoroTimer:
         except IOError:
             pass
 
-    def _record_work_session(self):
+    def _record_elapsed(self):
         from datetime import datetime, date
         record = {
             "date": date.today().isoformat(),
             "subject": self.current_subject,
-            "duration": self.total_seconds,
+            "duration": self.elapsed,
             "timestamp": datetime.now().isoformat(timespec="seconds"),
         }
         records = self._load_records()
@@ -488,13 +743,14 @@ class PomodoroTimer:
     def _highlight_subject(self):
         for name, btn in self.subject_buttons.items():
             if self.mode == "work":
-                btn.config(state=tk.NORMAL)
+                btn.set_state(tk.NORMAL)
                 if name == self.current_subject:
-                    btn.config(fg=COLORS["white"], bg=SUBJECT_COLORS[name])
+                    btn.set_color(SUBJECT_COLORS[name], COLORS["white"])
                 else:
-                    btn.config(fg=COLORS["subtext"], bg=COLORS["button_bg"])
+                    btn.set_color(COLORS["button_bg"], COLORS["subtext"])
             else:
-                btn.config(state=tk.DISABLED, fg=COLORS["subtext"], bg=COLORS["surface"])
+                btn.set_state(tk.DISABLED)
+                btn.set_color(COLORS["surface"], COLORS["subtext"])
 
     def _open_stats(self):
         records = self._load_records()
@@ -514,10 +770,13 @@ class StatsWindow:
         self.records = records
         self.window = tk.Toplevel(parent)
         self.window.title("统计")
-        self.window.geometry("560x520")
+        self.window.geometry("560x700")
         self.window.configure(bg=COLORS["bg"])
         self.window.resizable(False, False)
         self.window.transient(parent)
+        self._section_canvases = {}
+        self._section_collapsed = {}
+        self._section_icons = {}
         self._build_ui()
 
     def _build_ui(self):
@@ -529,24 +788,27 @@ class StatsWindow:
         from datetime import date, timedelta
         today = date.today()
         monday = today - timedelta(days=today.weekday())
+        month_start = today.replace(day=1)
 
-        today_data = self._aggregate(
+        day_data = self._aggregate(
             lambda r: r["date"] == today.isoformat()
         )
-        self._draw_section("今日", today_data)
+        self._draw_section("今日", day_data)
 
         week_data = self._aggregate(
             lambda r: monday.isoformat() <= r["date"] <= today.isoformat()
         )
         self._draw_section("本周", week_data)
 
-        tk.Button(
-            self.window, text="关闭", font=("Segoe UI", 10),
-            fg=COLORS["text"], bg=COLORS["button_bg"],
-            activebackground=COLORS["button_active"],
-            activeforeground=COLORS["white"],
-            relief=tk.FLAT, bd=0, padx=24, pady=8,
-            cursor="hand2", command=self.window.destroy
+        month_data = self._aggregate(
+            lambda r: month_start.isoformat() <= r["date"] <= today.isoformat()
+        )
+        self._draw_section("本月", month_data)
+
+        RoundedButton(
+            self.window, "关闭", COLORS["button_bg"], COLORS["text"],
+            font=("Segoe UI", 10), width=100, height=36, radius=10,
+            command=self.window.destroy
         ).pack(pady=(10, 20))
 
     def _aggregate(self, date_filter_fn):
@@ -557,88 +819,115 @@ class StatsWindow:
         return result
 
     def _draw_section(self, title, data):
-        header = tk.Frame(self.window, bg=COLORS["bg"])
-        header.pack(fill=tk.X, padx=40, pady=(10, 0))
+        header = tk.Frame(self.window, bg=COLORS["bg"], cursor="hand2")
+        header.pack(fill=tk.X, padx=40, pady=(8, 0))
+
+        icon = tk.Label(
+            header, text="▶", font=("Segoe UI", 10, "bold"),
+            fg=COLORS["subtext"], bg=COLORS["bg"], cursor="hand2"
+        )
+        icon.pack(side=tk.LEFT, padx=(0, 6))
+
         tk.Label(
             header, text=title, font=("Segoe UI", 12, "bold"),
-            fg=COLORS["text"], bg=COLORS["bg"]
+            fg=COLORS["text"], bg=COLORS["bg"], cursor="hand2"
         ).pack(side=tk.LEFT)
 
+        def toggle(e=None):
+            self._toggle_section(title)
+
+        header.bind("<Button-1>", toggle)
+        icon.bind("<Button-1>", toggle)
+
         canvas = tk.Canvas(
-            self.window, width=500, height=190,
+            self.window, width=500, height=170,
             bg=COLORS["bg"], highlightthickness=0
         )
-        canvas.pack(pady=(5, 5))
-        self._draw_bar_chart(canvas, data)
+        self._draw_section_pie(canvas, data, title)
 
-    def _draw_bar_chart(self, canvas, data):
+        self._section_canvases[title] = canvas
+        self._section_collapsed[title] = True
+        self._section_icons[title] = icon
+
+    def _draw_section_pie(self, canvas, data, title):
         canvas.delete("all")
-        w = 500
-        h = 190
+        w, h = 500, 170
+        total = sum(data.values())
 
-        max_val = max(data.values()) if data else 0
-        if max_val == 0:
+        if total == 0:
             canvas.create_text(
                 w // 2, h // 2, text="暂无数据",
                 font=("Segoe UI", 14), fill=COLORS["subtext"]
             )
             return
 
-        if max_val < 60:
-            max_val = 60
+        cx, cy, r = 120, 85, 60
+        start_angle = 90
 
-        chart_left = 70
-        chart_right = w - 20
-        chart_top = 30
-        chart_bottom = h - 25
-        bar_area_w = chart_right - chart_left
-        bar_w = 80
-        n = len(SUBJECTS)
-        gap = (bar_area_w - n * bar_w) / (n + 1)
-
-        for pct in (0, 0.25, 0.5, 0.75, 1.0):
-            y = chart_bottom - pct * (chart_bottom - chart_top)
-            canvas.create_line(chart_left - 5, y, chart_right, y,
-                               fill=COLORS["ring_bg"], dash=(4, 4))
-            val_secs = int(max_val * pct)
-            label = self._format_duration(val_secs)
-            canvas.create_text(chart_left - 10, y, text=label, anchor=tk.E,
-                               font=("Segoe UI", 8), fill=COLORS["subtext"])
-
-        canvas.create_line(chart_left, chart_bottom, chart_right, chart_bottom,
-                           fill=COLORS["subtext"], width=1)
-
-        for i, subj in enumerate(SUBJECTS):
-            val = data.get(subj, 0)
-            bar_h = (val / max_val) * (chart_bottom - chart_top) if max_val > 0 else 0
-            x1 = chart_left + gap + i * (bar_w + gap)
-            y1 = chart_bottom - bar_h
-            x2 = x1 + bar_w
-            y2 = chart_bottom
-
+        for subj in SUBJECTS:
+            val = data[subj]
+            if val == 0:
+                continue
+            extent = -(val / total) * 360
             color = SUBJECT_COLORS[subj]
-            canvas.create_rectangle(x1, y1, x2, y2, fill=color, outline="")
-
-            canvas.create_text(
-                x1 + bar_w / 2, y1 - 12,
-                text=self._format_duration(val),
-                font=("Segoe UI", 9, "bold"), fill=COLORS["text"]
+            canvas.create_arc(
+                cx - r, cy - r, cx + r, cy + r,
+                start=start_angle, extent=extent,
+                fill=color, outline=COLORS["bg"], width=2
             )
+            start_angle += extent
 
+        inner_r = 28
+        canvas.create_oval(
+            cx - inner_r, cy - inner_r, cx + inner_r, cy + inner_r,
+            fill=COLORS["bg"], outline=""
+        )
+        total_label = self._fmt(total)
+        canvas.create_text(cx, cy - 4, text=total_label,
+                           font=("Segoe UI", 12, "bold"), fill=COLORS["text"])
+        canvas.create_text(cx, cy + 14, text="总计",
+                           font=("Segoe UI", 8), fill=COLORS["subtext"])
+
+        # Legend on the right
+        lx = 230
+        ly = 55
+        for subj in SUBJECTS:
+            val = data[subj]
+            pct = f"{(val / total) * 100:.0f}%" if total > 0 else "0%"
+            dur = self._fmt(val)
+            label = f"{subj}    {dur}    {pct}"
+            color = SUBJECT_COLORS[subj]
+            canvas.create_oval(lx - 6, ly - 5, lx + 6, ly + 5, fill=color, outline="")
             canvas.create_text(
-                x1 + bar_w / 2, chart_bottom + 15,
-                text=subj, font=("Segoe UI", 10), fill=COLORS["subtext"]
+                lx + 18, ly + 2, text=label, anchor=tk.W,
+                font=("Segoe UI", 12), fill=COLORS["text"]
             )
+            ly += 34
 
     @staticmethod
-    def _format_duration(seconds):
+    def _fmt(seconds):
         if seconds < 60:
             return f"{seconds}s"
-        hours = seconds // 3600
-        minutes = (seconds % 3600) // 60
-        if hours > 0:
-            return f"{hours}h {minutes}m" if minutes > 0 else f"{hours}h"
-        return f"{minutes}m"
+        h = seconds // 3600
+        m = (seconds % 3600) // 60
+        if h > 0:
+            return f"{h}h {m}m" if m > 0 else f"{h}h"
+        return f"{m}m"
+
+    def _toggle_section(self, title):
+        canvas = self._section_canvases[title]
+        icon = self._section_icons[title]
+        is_collapsed = self._section_collapsed[title]
+
+        if is_collapsed:
+            canvas.pack(after=icon.master, pady=(5, 5))
+            icon.config(text="▼")
+        else:
+            canvas.pack_forget()
+            icon.config(text="▶")
+
+        self._section_collapsed[title] = not is_collapsed
+
 
 
 def main():
