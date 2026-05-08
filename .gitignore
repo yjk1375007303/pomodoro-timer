@@ -1,0 +1,9 @@
+# 本地配置
+pomodoro_config.json
+
+# Claude Code 内部目录
+.claude/
+
+# Python 缓存
+__pycache__/
+*.pyc
